@@ -1,3 +1,4 @@
+import io
 import json
 from pathlib import Path
 import numpy as np
@@ -67,15 +68,17 @@ def load_model():
 
 def preprocess_uploaded_image(uploaded_file) -> tuple[torch.Tensor, np.ndarray, str]:
     suffix = Path(uploaded_file.name).suffix.lower()
+    raw_bytes = uploaded_file.getvalue()
 
     if suffix in {".tif", ".tiff"}:
         try:
             import rasterio
             from rasterio.io import MemoryFile
 
-            with MemoryFile(uploaded_file.getvalue()) as memfile:
+            with MemoryFile(raw_bytes) as memfile:
                 with memfile.open() as src:
                     arr = src.read().astype(np.float32)
+
             if arr.ndim == 2:
                 arr = np.stack([arr, arr], axis=0)
             elif arr.shape[0] == 1:
@@ -86,11 +89,18 @@ def preprocess_uploaded_image(uploaded_file) -> tuple[torch.Tensor, np.ndarray, 
             arr = np.nan_to_num(arr, nan=-35.0, posinf=0.0, neginf=-35.0)
             norm = np.clip((arr + 35.0) / 35.0, 0.0, 1.0)
             vis = (norm[0] * 255).astype(np.uint8)
-            mode_note = "GeoTIFF SAR input detected (2-band VV/VH normalized to [0, 1])."
-        except Exception as exc:
-            raise ValueError(f"Could not read GeoTIFF: {exc}") from exc
+            mode_note = "GeoTIFF SAR input detected (2-band VV/VH normalized via rasterio)."
+        except Exception:
+            pil_img = Image.open(io.BytesIO(raw_bytes)).convert("L")
+            arr_gray = np.asarray(pil_img, dtype=np.float32) / 255.0
+            norm = np.stack([arr_gray, arr_gray], axis=0)
+            vis = (arr_gray * 255).astype(np.uint8)
+            mode_note = (
+                "GeoTIFF fallback: rasterio unavailable on this deployment, so the file was read "
+                "as a grayscale image via Pillow (georeferencing and multi-band dB scaling skipped)."
+            )
     else:
-        pil_img = Image.open(uploaded_file).convert("L")
+        pil_img = Image.open(io.BytesIO(raw_bytes)).convert("L")
         arr_gray = np.asarray(pil_img, dtype=np.float32) / 255.0
         norm = np.stack([arr_gray, arr_gray], axis=0)
         vis = (arr_gray * 255).astype(np.uint8)
