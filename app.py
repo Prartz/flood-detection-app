@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 from pathlib import Path
@@ -15,6 +16,85 @@ BASE_DIR = Path(__file__).parent
 ASSETS_DIR = BASE_DIR / "web_assets"
 METRICS_PATH = ASSETS_DIR / "metrics.json"
 CKPT_PATH = BASE_DIR / "best_unet_flood.pt"
+HERO_IMG_PATH = ASSETS_DIR / "hero_flood.jpg"
+
+
+def get_hero_data_uri() -> str | None:
+    for candidate in (HERO_IMG_PATH, ASSETS_DIR / "hero_flood.png"):
+        if candidate.exists():
+            mime = "image/png" if candidate.suffix.lower() == ".png" else "image/jpeg"
+            encoded = base64.b64encode(candidate.read_bytes()).decode("ascii")
+            return f"data:{mime};base64,{encoded}"
+    return None
+
+
+hero_uri = get_hero_data_uri()
+hero_bg_css = (
+    f"linear-gradient(120deg, rgba(6, 18, 34, 0.84), rgba(10, 52, 82, 0.68)), url('{hero_uri}')"
+    if hero_uri
+    else "linear-gradient(120deg, #0b2545 0%, #134074 55%, #1d6fa5 100%)"
+)
+
+st.markdown(
+    f"""
+    <style>
+        .stApp {{
+            background: radial-gradient(circle at top right, #0f2942 0%, #07131f 65%);
+            color: #f1f5f9;
+        }}
+        .flood-hero {{
+            background-image: {hero_bg_css};
+            background-size: cover;
+            background-position: center;
+            border: 1px solid rgba(125, 211, 252, 0.35);
+            border-radius: 18px;
+            padding: 2.2rem 2rem;
+            margin-bottom: 1.25rem;
+            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4);
+        }}
+        .flood-hero h1 {{
+            margin: 0 0 0.45rem 0;
+            font-size: 2.1rem;
+            color: #ffffff;
+        }}
+        .flood-hero p {{
+            margin: 0;
+            color: #e0f2fe;
+            max-width: 760px;
+            font-size: 1rem;
+        }}
+        .project-card {{
+            background: rgba(15, 23, 42, 0.82);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            border-left: 4px solid #38bdf8;
+            border-radius: 14px;
+            padding: 1.2rem 1.4rem;
+            margin-bottom: 1.35rem;
+        }}
+        .project-card h3 {{
+            margin: 0 0 0.4rem 0;
+            color: #7dd3fc;
+            font-size: 1.1rem;
+        }}
+        .badge-row {{
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+            margin-bottom: 0.8rem;
+        }}
+        .badge {{
+            background: rgba(2, 132, 199, 0.32);
+            border: 1px solid rgba(125, 211, 252, 0.5);
+            color: #e0f2fe;
+            padding: 0.2rem 0.65rem;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 def double_conv(in_c: int, out_c: int) -> nn.Sequential:
@@ -122,10 +202,39 @@ def make_overlay(vis_gray: np.ndarray, mask_bool: np.ndarray) -> np.ndarray:
     return np.clip(blended, 0, 255).astype(np.uint8)
 
 
-st.title("AI-Based Satellite Flood Detection (Sentinel-1 + U-Net)")
-st.caption(
-    "Final-year academic prototype trained on Sen1Floods11. Not a replacement for official flood maps, "
-    "government alerts, or on-ground verification."
+st.markdown(
+    """
+    <div class="flood-hero">
+        <div class="badge-row">
+            <span class="badge">Sentinel-1 SAR</span>
+            <span class="badge">U-Net Segmentation</span>
+            <span class="badge">Sen1Floods11</span>
+        </div>
+        <h1>FloodSight AI — Satellite Flood Detection</h1>
+        <p>
+            Interactive web dashboard for real-time flood segmentation, threshold tuning, and held-out
+            benchmark inspection.
+        </p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+st.markdown(
+    """
+    <div class="project-card">
+        <h3>About This Project</h3>
+        <p style="margin:0; color:#cbd5e1; line-height:1.55;">
+            This final-year academic prototype trains a 2-channel <strong>U-Net</strong> model on
+            <strong>Sen1Floods11</strong> Sentinel-1 radar tiles (VV/VH bands) to segment inundated
+            regions even under cloud cover. Professors can upload GeoTIFF or standard PNG/JPG images to
+            test live predictions, adjust the probability threshold slider, and compare U-Net against a
+            classic VV backscatter baseline. Standard RGB uploads are converted to grayscale proxy
+            channels for demo convenience and should be interpreted alongside the domain-shift note.
+        </p>
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
 
 tab_upload, tab_bench = st.tabs(["Upload & Detect Flood", "Test Set Benchmarks"])
